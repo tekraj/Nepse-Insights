@@ -16,3 +16,5 @@ data/
 *.egg-info/
 build/
 thesis/
+# Database dumps are too large for Git (GitHub rejects files over 100 MB)
+*.dump
