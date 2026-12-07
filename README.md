@@ -1,11 +1,64 @@
 # NEPSE Insights
 
-A data platform for research on **market crash detection for NEPSE** (Nepal Stock Exchange).
+A data platform for research on **detecting market manipulation on NEPSE**
+(Nepal Stock Exchange), in particular the cornering of low-float stocks.
 
 It collects live NEPSE market data every minute during trading hours, keeps long-history
-research datasets for model calibration and backtesting, scrapes Nepali financial and general
-news, runs business-intelligence agents and a portfolio optimiser, and shows all of it on a
-React dashboard.
+research datasets for model calibration and backtesting (including every trade since 2020
+with its buying and selling broker), scrapes Nepali financial and general news, runs
+business-intelligence agents and a portfolio optimiser, and shows all of it on a React
+dashboard.
+
+---
+
+## Why This Data
+
+**The problem.** On order-driven emerging exchanges such as NEPSE, low-float stocks are
+periodically cornered: a manipulator accumulates a controlling share of the free float
+through many fragmented accounts, restricts the supply left to other traders, and pushes the
+price up through self-exciting bursts of orders. Exchange surveillance usually relies on
+static thresholds (daily volume surges, circuit-breaker hits). These fire only once the
+price has already decoupled from fundamentals, and they miss the slow, covert accumulation
+that comes first. Price and volume alone cannot show it: they do not say *who* holds the
+supply.
+
+**What NEPSE makes possible.** NEPSE's floor sheet publishes every trade together with the
+buying and selling broker, so supply concentration can be measured directly instead of being
+inferred from prices. This platform collects that floor sheet next to minute-level prices,
+intraday ticks, daily bars, fundamentals and news, so that a detector can combine price
+dynamics with broker-level concentration:
+
+- **Per-security state**: log-price, volume and realised volatility, plus buyer-side
+  concentration over a trailing window: the Herfindahl–Hirschman index (HHI) of buying
+  brokers, the top-k buyers' share, and net broker flow. The **Brokers** page already shows
+  per-session buy-side HHI and top-5 broker shares.
+- **Detection**: delay-embed that state, compute the persistent homology of sliding windows,
+  and flag abrupt changes in its loops (H₁): the Wasserstein distance between consecutive
+  persistence diagrams, weighted by (1 + HHI), the *Topological Cornering Indicator*.
+- **Guarding against artefacts**: IAAFT surrogate-data tests (1,000 surrogates per window,
+  Monte Carlo p-values, Benjamini–Hochberg FDR control) separate nonlinear structure from
+  linear noise and embedding choices. A jump-diffusion COGARCH benchmark, whose Hawkes jump
+  intensity is coupled to HHI, simulates paths with injected cornering episodes as known
+  ground truth.
+- **Evaluation**: an event study of documented run-ups and squeezes in low-float stocks
+  against a control group of high-float commercial banks, compared with volume-surge,
+  volatility/GARCH-residual, jump-test and HHI-only filters, by area under the
+  precision–recall curve, detection lead time and false-alarm rate.
+
+| Dataset | Coverage (December 2026) | Table | Used for |
+|---|---|---|---|
+| Floor sheet: every trade with buyer and seller broker (~25 GB) | 2020-01 → today, ~1,560 sessions | `market_trade` | HHI, top-k concentration, net broker flow |
+| Trade timestamps | sessions recorded live, since 2026-09-15 | `market_trade.trade_time` | intraday concentration series |
+| One-minute price snapshots of every traded security | 2026-09-15 → today | `market_price_snapshot` | intraday price, volume, volatility |
+| Intraday ticks: indices ~1/min, 345 equities ~15–90 prints/session | 2018-03 → today | `market_intraday_tick` | realised volatility, jump tests |
+| Daily OHLCV, bonus/right-adjusted (~490 equities incl. delisted; NEPSE index since 2000) | 2000 → today | `market_stock_daily`, `market_index_daily` | daily-resolution analysis, controls, crash labels |
+| Fundamentals (shares outstanding, market cap, EPS, P/E, P/BV) | daily | `market_fundamental_daily` | free-float proxy for the low-float group |
+| News from 20 Nepali portals | multi-year archive | `news_article` | dating and labelling events |
+
+Past floor-sheet sessions (backfilled from merolagani) carry broker codes for every trade
+but no trade times. Intraday concentration is therefore available only for the sessions
+recorded live since 2026-09-15, while session-level (daily) concentration covers 2020 to
+today and many more candidate episodes.
 
 ---
 
@@ -15,9 +68,10 @@ React dashboard.
   nepalstock.com.np API: all 17 index values, every security's price and volume, every
   trade on the floor sheet, order-book depth and per-sector turnover.
 - **Research datasets**: daily OHLCV for every index (NEPSE since 2000) and every equity,
-  including delisted ones; about one intraday tick per minute for the indices since 2018;
-  broker-level trades; company fundamentals and corporate actions (dividends, bonus and
-  right issues).
+  including delisted ones; intraday ticks since 2018 (about one per minute for the indices,
+  15–90 prints per session for 345 equities); every trade since 2020 with buyer and seller
+  broker codes; company fundamentals and corporate actions (dividends, bonus and right
+  issues).
 - **News**: 20 Nepali portals scraped every 15 minutes, plus historical backfills
   (sitemaps, cursors, GDELT) for event context.
 - **Business intelligence**: technical, fundamental, news and quantitative agents run 24/7
